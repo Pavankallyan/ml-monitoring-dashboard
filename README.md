@@ -47,7 +47,8 @@ ml-monitoring-dashboard/
 │   ├── metrics.py     # from-scratch PSI, PSI bands, two-sample KS, per-batch metrics
 │   └── simulate.py    # 12 production batches with drift plan → batch_metrics.csv, alerts.json
 ├── dashboard/
-│   └── app.py         # Streamlit dashboard (batch slider, decay chart, PSI heatmap, alerts)
+│   ├── app.py         # Streamlit dashboard (batch slider, decay chart, PSI heatmap, alerts)
+│   └── data.py        # pure artifact/KPI/PSI-table helpers the dashboard renders (no Streamlit)
 ├── tests/             # pytest suite (49 tests): data gen, metrics, training, simulation, artifacts
 │   ├── test_make_data.py
 │   ├── test_metrics.py

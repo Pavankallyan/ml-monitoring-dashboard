@@ -4,16 +4,26 @@ Reads artifacts/ produced by run_demo.py:
   - batch_metrics.csv, alerts.json, baseline_metrics.json
 """
 
-import json
 import os
+import sys
 
 import matplotlib.pyplot as plt
-import pandas as pd
 import streamlit as st
+
+# The pure data helpers live next to this file (dashboard/data.py);
+# make sure that directory is importable however Streamlit was launched.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from data import (  # noqa: E402
+    build_alert_map,
+    kpi_summary,
+    load_artifacts as _load_artifacts,
+    psi_cell_color,
+    psi_table,
+)
 
 BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ART = os.path.join(BASE, "artifacts")
-FEATURES = ["temp_c", "humidity", "battery_v", "signal_dbm", "uptime_hrs"]
 
 st.set_page_config(page_title="ML Monitoring Dashboard", layout="wide")
 st.title("📉 ML Monitoring Dashboard — IoT Failure Predictor")
@@ -21,12 +31,7 @@ st.title("📉 ML Monitoring Dashboard — IoT Failure Predictor")
 
 @st.cache_data
 def load_artifacts():
-    metrics = pd.read_csv(os.path.join(ART, "batch_metrics.csv"))
-    with open(os.path.join(ART, "baseline_metrics.json")) as f:
-        baseline = json.load(f)
-    with open(os.path.join(ART, "alerts.json")) as f:
-        alerts = json.load(f)
-    return metrics, baseline, alerts
+    return _load_artifacts(ART)
 
 
 try:
@@ -37,14 +42,15 @@ except FileNotFoundError:
     )
     st.stop()
 
-alert_map = {a["batch"]: a["alerts"] for a in alerts}
+alert_map = build_alert_map(alerts)
+kpis = kpi_summary(metrics, baseline, alert_map)
 
 # ---- KPI row ----
 c1, c2, c3, c4 = st.columns(4)
-c1.metric("Baseline accuracy", f"{baseline['accuracy']:.3f}")
-c2.metric("Latest batch accuracy", f"{metrics['accuracy'].iloc[-1]:.3f}")
-c3.metric("Batches with alerts", f"{len(alert_map)} / {len(metrics)}")
-c4.metric("Worst max-PSI batch", int(metrics.loc[metrics['max_psi'].idxmax(), 'batch']))
+c1.metric("Baseline accuracy", f"{kpis['baseline_accuracy']:.3f}")
+c2.metric("Latest batch accuracy", f"{kpis['latest_accuracy']:.3f}")
+c3.metric("Batches with alerts", f"{kpis['alert_batches']} / {kpis['total_batches']}")
+c4.metric("Worst max-PSI batch", kpis["worst_max_psi_batch"])
 
 # ---- Batch slider ----
 batch = st.slider("Production batch", 1, len(metrics), 1)
@@ -64,20 +70,7 @@ st.pyplot(fig)
 
 # ---- PSI heatmap/table ----
 st.subheader("PSI per feature per batch (red = major drift, PSI > 0.25)")
-psi_cols = [f"psi_{f}" for f in FEATURES]
-psi_df = metrics.set_index("batch")[psi_cols]
-psi_df.columns = FEATURES
-
-
-def _color(v):
-    if v > 0.25:
-        return "background-color: #ffb3b3"
-    if v > 0.1:
-        return "background-color: #ffe0b3"
-    return ""
-
-
-st.dataframe(psi_df.style.applymap(_color).format("{:.3f}"))
+st.dataframe(psi_table(metrics).style.map(psi_cell_color).format("{:.3f}"))
 
 # ---- Prediction distribution shift ----
 st.subheader(f"Batch {batch}: prediction positive-rate shift")

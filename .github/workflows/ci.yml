@@ -20,6 +20,6 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
       - name: Byte-compile sources
-        run: python -m compileall src tests examples run_demo.py
+        run: python -m compileall src tests examples dashboard run_demo.py
       - name: Run tests
         run: python -m pytest tests -q
